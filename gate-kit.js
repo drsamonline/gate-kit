@@ -1,0 +1,310 @@
+/* gate-kit — the five self-checks a no-build repository runs on itself, in one
+ * zero-dependency file. PolyForm Noncommercial 1.0.0. (c) 2026 Dr Sohil Momin.
+ *
+ *   links    every local href/src resolves, and no src loads off-origin
+ *   meta     VERSION, CHANGELOG.md, package.json and README agree on the version and licence
+ *   claims   the "N passed" a README states is the number the suite just printed
+ *   docs     every module-level export carries a JSDoc block
+ *   assets   every binary asset is declared in ASSETS.json with a source and a licence
+ *
+ * Each one exists because a claim nothing else checked had gone stale: a link to a
+ * file that was deleted, a VERSION no changelog agreed with, a README count that
+ * described a suite from three commits ago.
+ *
+ *   node gate-kit.js links meta claims docs assets [dir]
+ *   node gate-kit.js meta --warn          # report, always exit 0
+ *   node gate-kit.js links --ignore docs/build/
+ *
+ * Exit codes: 0 clean (or --warn), 3 a claim is wrong, 4 usage error.
+ */
+"use strict";
+var fs = require("fs");
+var path = require("path");
+var cp = require("child_process");
+
+var VERSION = "1.0.0";
+var RC_CLEAN = 0, RC_FAIL = 3, RC_USAGE = 4;
+
+var ASSET_EXT = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp",
+  ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp3", ".wav", ".ogg", ".m4a",
+  ".mp4", ".webm", ".pdf", ".zip"];
+var LICENCES = ["own", "public-domain", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0",
+  "MIT", "Apache-2.0", "OFL-1.1", "PolyForm-Noncommercial-1.0.0", "BSD-3-Clause", "ISC"];
+
+/* ---------------- shared ---------------- */
+
+function walk(root, dir, filter, out) {
+  out = out || [];
+  var abs = path.join(root, dir);
+  var entries;
+  try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch (e) { return out; }
+  entries.forEach(function (entry) {
+    var rel = path.join(dir, entry.name).split(path.sep).join("/");
+    /* A fixture directory is deliberately broken, and a test is not a page: neither
+     * is part of what a repository publishes. */
+    if (entry.name.charAt(0) === "." || entry.name === "node_modules" ||
+        entry.name === "tests" || entry.name === "test" || entry.name === "fixtures") return;
+    if (entry.isDirectory()) walk(root, rel, filter, out);
+    else if (!filter || filter(rel)) out.push(rel);
+  });
+  return out;
+}
+
+function read(root, rel) {
+  try { return fs.readFileSync(path.join(root, rel), "utf8"); } catch (e) { return null; }
+}
+
+function result(name, failures, checked, extra) {
+  var r = { gate: name, ok: failures.length === 0, failures: failures, checked: checked || 0 };
+  if (extra) Object.keys(extra).forEach(function (k) { r[k] = extra[k]; });
+  return r;
+}
+
+var SCHEME = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+var RESOURCE_OK = /^(?:data:|blob:|#)/i;
+
+/* ---------------- links ---------------- */
+
+function links(opts) {
+  opts = opts || {};
+  var root = path.resolve(opts.root || ".");
+  var ignore = [].concat(opts.ignore || []);
+  var pages = opts.pages;
+  if (!pages) {
+    pages = [];
+    ["docs", "."].forEach(function (dir) {
+      walk(root, dir === "." ? "" : dir, function (rel) { return /\.html?$/i.test(rel); }).forEach(function (rel) {
+        if (pages.indexOf(rel) === -1) pages.push(rel);
+      });
+    });
+  }
+  var failures = [], checked = 0, skipped = 0;
+  pages.forEach(function (rel) {
+    if (ignore.some(function (prefix) { return rel.indexOf(prefix) === 0; })) { skipped++; return; }
+    var html = read(root, rel);
+    if (html === null) { failures.push({ page: rel, ref: "", reason: "missing page" }); return; }
+    var re = /(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, m;
+    while ((m = re.exec(html))) {
+      var isSrc = /^src/i.test(m[0].slice(0, 4));
+      var ref = (m[1] !== undefined ? m[1] : m[2]).trim();
+      if (!ref || RESOURCE_OK.test(ref)) continue;
+      if (SCHEME.test(ref)) {
+        /* A link out to the source repository is fine; a *resource* from another
+         * origin is not — the app has to work with no network. */
+        if (isSrc) failures.push({ page: rel, ref: ref, reason: "loads a resource off-origin" });
+        continue;
+      }
+      var clean = ref.split("#")[0].split("?")[0];
+      if (!clean) continue;
+      checked++;
+      var target = path.resolve(path.dirname(path.join(root, rel)), clean);
+      var found = fs.existsSync(target) &&
+        (fs.statSync(target).isFile() || fs.existsSync(path.join(target, "index.html")));
+      if (!found) failures.push({ page: rel, ref: ref, reason: "does not resolve to a file" });
+    }
+  });
+  return result("links", failures, checked, { pages: pages.length, skipped: skipped });
+}
+
+/* ---------------- meta ---------------- */
+
+function licenceIn(text) {
+  var t = String(text || "");
+  if (/PolyForm\s+Noncommercial(?:\s+License)?\s+1\.0\.0/i.test(t)) return "PolyForm Noncommercial 1.0.0";
+  if (/Apache License/i.test(t)) return "Apache-2.0";
+  if (/\bMIT License\b/i.test(t)) return "MIT";
+  if (/GNU AFFERO/i.test(t)) return "AGPL-3.0";
+  if (/GNU GENERAL PUBLIC LICENSE\s+Version 3/i.test(t)) return "GPL-3.0";
+  if (/GNU GENERAL PUBLIC LICENSE\s+Version 2/i.test(t)) return "GPL-2.0";
+  if (/BSD 3-Clause|Redistribution and use in source and binary/i.test(t)) return "BSD-3-Clause";
+  if (/ISC License/i.test(t)) return "ISC";
+  return "";
+}
+
+function meta(opts) {
+  opts = opts || {};
+  var root = path.resolve(opts.root || ".");
+  var failures = [], checked = 0;
+  var version = (read(root, "VERSION") || "").trim();
+
+  var changelog = read(root, "CHANGELOG.md");
+  if (version && changelog) {
+    checked++;
+    var m = /^##+\s+v?(\d+\.\d+\.\d+)/m.exec(changelog);
+    if (!m) failures.push({ file: "CHANGELOG.md", reason: "no version heading to compare with VERSION " + version });
+    else if (m[1] !== version) failures.push({ file: "CHANGELOG.md", reason: "newest heading is " + m[1] + ", VERSION is " + version });
+  }
+
+  var pkg = read(root, "package.json");
+  if (version && pkg) {
+    checked++;
+    var parsed = null;
+    try { parsed = JSON.parse(pkg); } catch (e) { failures.push({ file: "package.json", reason: "not valid JSON" }); }
+    if (parsed && parsed.version && parsed.version !== version) {
+      failures.push({ file: "package.json", reason: "version is " + parsed.version + ", VERSION is " + version });
+    }
+  }
+
+  var licenceText = read(root, "LICENSE") || read(root, "LICENSE.md");
+  var readme = read(root, "README.md");
+  if (licenceText && readme) {
+    checked++;
+    var named = licenceIn(licenceText);
+    if (!named) failures.push({ file: "LICENSE", reason: "no licence this gate recognises" });
+    else {
+      var key = named.replace(/-[\d.]+$/, "").replace(/\./g, "\\.");
+      var loose = new RegExp(key.split(/\s+/).join("\\s+"), "i");
+      if (!loose.test(readme)) failures.push({ file: "README.md", reason: "does not name the licence LICENSE carries (" + named + ")" });
+    }
+  }
+
+  return result("meta", failures, checked, { version: version });
+}
+
+/* ---------------- claims ---------------- */
+
+function claims(opts) {
+  opts = opts || {};
+  var root = path.resolve(opts.root || ".");
+  var readme = read(root, "README.md");
+  var failures = [], checked = 0;
+  if (!readme) return result("claims", [{ file: "README.md", reason: "no README to state a count" }], 0);
+  var stated = /(\d[\d,]*)\s+pass(?:ed|ing)/i.exec(readme);
+  if (!stated) return result("claims", [{ file: "README.md", reason: "states no \"N passed\" count, so nothing can be checked" }], 0);
+  var want = Number(stated[1].replace(/,/g, ""));
+  checked++;
+
+  var runner = opts.runner || "node test-node.js";
+  var run = cp.spawnSync(runner, { cwd: root, shell: true, encoding: "utf8", timeout: opts.timeout || 300000 });
+  if (run.error) return result("claims", [{ file: "README.md", reason: "could not run \"" + runner + "\": " + run.error.message }], checked);
+  if (run.status !== 0) {
+    failures.push({ file: runner, reason: "exited " + run.status + " — the suite the README describes does not pass" });
+  }
+  var output = String(run.stdout || "");
+  var printed = null, m;
+  var re = /(\d[\d,]*)\s+passed/gi;
+  while ((m = re.exec(output))) printed = Number(m[1].replace(/,/g, ""));
+  if (printed === null) failures.push({ file: runner, reason: "printed no \"N passed\" line" });
+  else if (printed !== want) failures.push({ file: "README.md", reason: "states " + want + " passed, the suite printed " + printed });
+
+  return result("claims", failures, checked, { stated: want, printed: printed });
+}
+
+/* ---------------- docs ---------------- */
+
+function docs(opts) {
+  opts = opts || {};
+  var root = path.resolve(opts.root || ".");
+  var src = opts.src || ".";
+  var files = walk(root, src === "." ? "" : src, function (rel) { return /\.(?:js|mjs|cjs)$/i.test(rel) && !/^test|\.test\./i.test(path.basename(rel)); });
+  var failures = [], checked = 0;
+  files.forEach(function (rel) {
+    var text = read(root, rel);
+    if (text === null) return;
+    var lines = text.split("\n");
+    lines.forEach(function (line, i) {
+      var m = /^(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/.exec(line);
+      if (!m) return;
+      checked++;
+      var documented = false;
+      for (var back = 1; back <= 3 && i - back >= 0; back++) {
+        if (/\*\/\s*$/.test(lines[i - back])) { documented = true; break; }
+      }
+      if (!documented) failures.push({ file: rel, line: i + 1, reason: "exports." + m[1] + " has no JSDoc block above it" });
+    });
+  });
+  return result("docs", failures, checked, { files: files.length });
+}
+
+/* ---------------- assets ---------------- */
+
+function assets(opts) {
+  opts = opts || {};
+  var root = path.resolve(opts.root || ".");
+  var allow = opts.allow || LICENCES;
+  var manifestPath = opts.manifest || "ASSETS.json";
+  var raw = read(root, manifestPath);
+  var failures = [], checked = 0;
+  if (raw === null) return result("assets", [{ file: manifestPath, reason: "no asset manifest" }], 0);
+  var manifest = null;
+  try { manifest = JSON.parse(raw); } catch (e) { return result("assets", [{ file: manifestPath, reason: "not valid JSON" }], 0); }
+  var list = manifest.assets || [];
+  var declared = {};
+  list.forEach(function (entry) {
+    checked++;
+    if (!entry || !entry.path) { failures.push({ file: manifestPath, reason: "an entry has no path" }); return; }
+    declared[entry.path] = true;
+    if (!entry.source) failures.push({ file: entry.path, reason: "no source (a URL, or \"own\")" });
+    if (!entry.licence) failures.push({ file: entry.path, reason: "no licence" });
+    else if (allow.indexOf(entry.licence) === -1) failures.push({ file: entry.path, reason: "licence \"" + entry.licence + "\" is not in the allow list" });
+    if (!fs.existsSync(path.join(root, entry.path))) failures.push({ file: entry.path, reason: "declared but not on disk" });
+  });
+  var onDisk = walk(root, "", function (rel) { return ASSET_EXT.indexOf(path.extname(rel).toLowerCase()) !== -1; });
+  onDisk.forEach(function (rel) {
+    if (!declared[rel]) failures.push({ file: rel, reason: "is an asset with no ASSETS.json entry" });
+  });
+  return result("assets", failures, checked, { onDisk: onDisk.length });
+}
+
+/* ---------------- runner and CLI ---------------- */
+
+var GATES = { links: links, meta: meta, claims: claims, docs: docs, assets: assets };
+
+function run(names, opts) {
+  var out = [];
+  [].concat(names || Object.keys(GATES)).forEach(function (name) {
+    if (!GATES[name]) throw new Error("gate-kit: no gate called \"" + name + "\"");
+    out.push(GATES[name](opts));
+  });
+  return out;
+}
+
+function format(results) {
+  var lines = [];
+  results.forEach(function (r) {
+    lines.push((r.ok ? "ok    " : "FAIL  ") + r.gate + "  (" + r.checked + " checked)");
+    r.failures.forEach(function (f) {
+      var where = f.page || f.file || "";
+      if (f.line) where += ":" + f.line;
+      lines.push("        " + where + (where ? " — " : "") + f.reason);
+    });
+  });
+  return lines.join("\n");
+}
+
+function cli(argv) {
+  var names = [], opts = {}, warn = false, json = false;
+  for (var i = 0; i < argv.length; i++) {
+    var a = argv[i];
+    if (a === "--warn") warn = true;
+    else if (a === "--json") json = true;
+    else if (a === "--help" || a === "-h") { console.log("node gate-kit.js links meta claims docs assets [dir] [--warn] [--json] [--root D] [--src D] [--ignore P] [--runner CMD]"); return RC_CLEAN; }
+    else if (a === "--root") opts.root = argv[++i];
+    else if (a === "--src") opts.src = argv[++i];
+    else if (a === "--runner") opts.runner = argv[++i];
+    else if (a === "--manifest") opts.manifest = argv[++i];
+    else if (a === "--ignore") opts.ignore = (opts.ignore || []).concat(argv[++i]);
+    else if (a.charAt(0) === "-") { console.error("gate-kit: unknown flag " + a); return RC_USAGE; }
+    else if (GATES[a]) names.push(a);
+    else if (fs.existsSync(a) && fs.statSync(a).isDirectory()) opts.root = a;
+    else { console.error("gate-kit: \"" + a + "\" is neither a gate nor a directory"); return RC_USAGE; }
+  }
+  var results;
+  try { results = run(names.length ? names : Object.keys(GATES), opts); }
+  catch (e) { console.error(String(e.message)); return RC_USAGE; }
+  if (json) console.log(JSON.stringify(results, null, 2));
+  else console.log(format(results));
+  var failed = results.some(function (r) { return !r.ok; });
+  return failed ? (warn ? RC_CLEAN : RC_FAIL) : RC_CLEAN;
+}
+
+module.exports = {
+  version: VERSION,
+  gates: Object.keys(GATES),
+  links: links, meta: meta, claims: claims, docs: docs, assets: assets,
+  run: run, format: format, cli: cli,
+  LICENCES: LICENCES.slice(), ASSET_EXT: ASSET_EXT.slice(),
+  RC_CLEAN: RC_CLEAN, RC_FAIL: RC_FAIL, RC_USAGE: RC_USAGE
+};
+
+if (require.main === module) process.exit(cli(process.argv.slice(2)));

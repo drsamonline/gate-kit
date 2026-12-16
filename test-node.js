@@ -1,0 +1,188 @@
+/* gate-kit's own suite. Every gate is run against a small repository built on disk,
+ * first correct, then with one defect planted — because a gate that never fails is
+ * a gate that checks nothing.
+ *
+ *   node test-node.js
+ */
+"use strict";
+var path = require("path"), fs = require("fs"), os = require("os"), cp = require("child_process");
+var G = require(path.join(__dirname, "gate-kit.js"));
+var T = require(path.join(__dirname, "test-kit.js"));
+var t = T.create({ name: "gate-kit" });
+
+var TMP = path.join(os.tmpdir(), "gate-kit-test-" + process.pid);
+function rm(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) { } }
+function put(root, rel, text) {
+  var abs = path.join(root, rel);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, text);
+}
+rm(TMP);
+
+var POLYFORM = "Required Notice: Copyright 2026 Dr Sohil Momin\n\n# PolyForm Noncommercial License 1.0.0\n\n<https://polyformproject.org/licenses/noncommercial/1.0.0>\n";
+
+function goodRepo(dir) {
+  put(dir, "VERSION", "1.0.0\n");
+  put(dir, "CHANGELOG.md", "# Changelog\n\n## 1.0.0 — 2026-12-16\n\n- First release.\n");
+  put(dir, "package.json", JSON.stringify({ name: "fixture", version: "1.0.0" }, null, 2) + "\n");
+  put(dir, "LICENSE", POLYFORM);
+  put(dir, "README.md", "# fixture\n\nLicence: PolyForm Noncommercial 1.0.0.\n\n46 passed on the last run.\n");
+  put(dir, "docs/index.html", '<!doctype html><html><head><link rel="stylesheet" href="./a.css"></head><body><a href="https://github.com/drsamonline/x">src</a><script src="./a.js"></script></body></html>\n');
+  put(dir, "docs/a.css", "h1{color:#14110e}\n");
+  put(dir, "docs/a.js", "window.x = 1;\n");
+  put(dir, "docs/assets/icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"></svg>\n");
+  put(dir, "ASSETS.json", JSON.stringify({ assets: [{ path: "docs/assets/icon.svg", source: "own", licence: "own" }] }, null, 2) + "\n");
+  put(dir, "src/app.js", "/** Adds one. */\nexports.add = function (n) { return n + 1; };\n");
+  put(dir, "test-node.js", 'console.log("\\n46 passed, 0 failed");\nprocess.exit(0);\n');
+  return dir;
+}
+
+function badRepo(dir) {
+  goodRepo(dir);
+  put(dir, "CHANGELOG.md", "# Changelog\n\n## 0.9.0 — 2026-11-01\n\n- Older.\n");
+  put(dir, "package.json", JSON.stringify({ name: "fixture", version: "0.9.0" }) + "\n");
+  put(dir, "README.md", "# fixture\n\nLicence: MIT.\n\n99 passed on the last run.\n");
+  put(dir, "docs/index.html", '<!doctype html><html><head><link rel="stylesheet" href="./gone.css"></head><body><img src="https://example.com/x.png" alt=""><script src="./a.js"></script></body></html>\n');
+  put(dir, "src/app.js", "exports.undocumented = function () { return 1; };\n");
+  put(dir, "docs/assets/loose.png", "not really a png");
+  put(dir, "docs/assets/extra.png", "undeclared");
+  put(dir, "ASSETS.json", JSON.stringify({ assets: [
+    { path: "docs/assets/icon.svg", source: "own", licence: "own" },
+    { path: "docs/assets/absent.svg", source: "own", licence: "own" },
+    { path: "docs/assets/loose.png", source: "own", licence: "WTFPL" }
+  ] }, null, 2) + "\n");
+  return dir;
+}
+
+var good = goodRepo(path.join(TMP, "good"));
+var bad = badRepo(path.join(TMP, "bad"));
+
+/* ---------- links ---------- */
+
+var gl = G.links({ root: good });
+t.ok("links passes a repo whose references resolve", gl.ok, JSON.stringify(gl.failures));
+t.eq("links counted the two local references", gl.checked, 2);
+
+var bl = G.links({ root: bad });
+t.ok("links fails a missing stylesheet", bl.failures.some(function (f) { return f.ref === "./gone.css"; }), JSON.stringify(bl.failures));
+t.ok("links fails an off-origin src", bl.failures.some(function (f) { return /off-origin/.test(f.reason); }));
+t.eq("links reports one failure per broken reference", bl.failures.length, 2);
+
+var ignored = G.links({ root: bad, pages: ["docs/index.html"], ignore: ["docs/"] });
+t.eq("links honours --ignore", ignored.checked, 0);
+t.eq("links counts what it skipped", ignored.skipped, 1);
+
+/* ---------- meta ---------- */
+
+var gm = G.meta({ root: good });
+t.ok("meta passes a repo whose version and licence agree", gm.ok, JSON.stringify(gm.failures));
+t.eq("meta read the version", gm.version, "1.0.0");
+
+var bm = G.meta({ root: bad });
+t.ok("meta fails a changelog behind VERSION", bm.failures.some(function (f) { return /newest heading is 0\.9\.0/.test(f.reason); }), JSON.stringify(bm.failures));
+t.ok("meta fails a package.json behind VERSION", bm.failures.some(function (f) { return /package\.json/.test(f.file); }));
+t.ok("meta fails a README naming another licence", bm.failures.some(function (f) { return /does not name the licence/.test(f.reason); }));
+t.eq("meta reports all three disagreements", bm.failures.length, 3);
+
+var empty = path.join(TMP, "bare");
+put(empty, "README.md", "# bare\n");
+t.ok("meta skips the checks it cannot make", G.meta({ root: empty }).ok);
+t.eq("meta checked nothing in a bare repo", G.meta({ root: empty }).checked, 0);
+
+/* ---------- claims ---------- */
+
+var gc = G.claims({ root: good });
+t.ok("claims passes when the README matches the suite", gc.ok, JSON.stringify(gc.failures));
+t.eq("claims read the stated count", gc.stated, 46);
+t.eq("claims read the printed count", gc.printed, 46);
+
+var bc = G.claims({ root: bad });
+t.ok("claims fails a README count the suite does not print", bc.failures.some(function (f) { return /states 99 passed, the suite printed 46/.test(f.reason); }), JSON.stringify(bc.failures));
+
+var failing = path.join(TMP, "failing");
+put(failing, "README.md", "# failing\n\n46 passed.\n");
+put(failing, "test-node.js", 'console.log("\\n46 passed, 0 failed");\nprocess.exit(1);\n');
+t.ok("claims fails a suite that exits non-zero", !G.claims({ root: failing }).ok);
+
+var silent = path.join(TMP, "silent");
+put(silent, "README.md", "# silent\n\n46 passed.\n");
+put(silent, "test-node.js", 'console.log("nothing to report");\n');
+t.ok("claims fails a suite that prints no count", !G.claims({ root: silent }).ok);
+
+var noclaim = path.join(TMP, "noclaim");
+put(noclaim, "README.md", "# noclaim\n\nNo number here.\n");
+t.ok("claims fails a README that states no count", !G.claims({ root: noclaim }).ok);
+
+/* ---------- docs ---------- */
+
+var gd = G.docs({ root: good, src: "src" });
+t.ok("docs passes a documented export", gd.ok, JSON.stringify(gd.failures));
+t.eq("docs checked one export", gd.checked, 1);
+
+var bd = G.docs({ root: bad, src: "src" });
+t.ok("docs fails an export with no JSDoc", bd.failures.some(function (f) { return /undocumented/.test(f.reason); }), JSON.stringify(bd.failures));
+t.eq("docs names the line", bd.failures[0].line, 1);
+
+/* ---------- assets ---------- */
+
+var ga = G.assets({ root: good });
+t.ok("assets passes a declared asset", ga.ok, JSON.stringify(ga.failures));
+t.eq("assets checked the one entry", ga.checked, 1);
+
+var ba = G.assets({ root: bad });
+t.ok("assets fails an asset with no entry", ba.failures.some(function (f) { return f.file === "docs/assets/extra.png" && /no ASSETS\.json entry/.test(f.reason); }), JSON.stringify(ba.failures));
+t.ok("assets fails an entry with no file behind it", ba.failures.some(function (f) { return /declared but not on disk/.test(f.reason); }));
+t.ok("assets fails a licence outside the allow list", ba.failures.some(function (f) { return /not in the allow list/.test(f.reason); }));
+
+var custom = G.assets({ root: bad, allow: ["own", "WTFPL"] });
+t.ok("assets honours a custom allow list", !custom.failures.some(function (f) { return /allow list/.test(f.reason); }));
+
+var nomanifest = path.join(TMP, "nomanifest");
+put(nomanifest, "README.md", "# x\n");
+t.ok("assets fails a repo with no manifest", !G.assets({ root: nomanifest }).ok);
+
+/* ---------- runner and CLI ---------- */
+
+var all = G.run(["links", "meta", "claims", "docs", "assets"], { root: good, src: "src" });
+t.eq("run() returns one result per gate", all.length, 5);
+t.ok("run() passes on the good repo", all.every(function (r) { return r.ok; }), G.format(all));
+t.throws("run() rejects an unknown gate", function () { G.run(["nope"], { root: good }); }, "no gate called");
+
+var printed = G.format(all);
+t.ok("format() prints a line per gate", /^ok {4}links/.test(printed), printed.split("\n")[0]);
+
+function cli(args, cwd) {
+  return cp.spawnSync(process.execPath, [path.join(__dirname, "gate-kit.js")].concat(args), { cwd: cwd || __dirname, encoding: "utf8" });
+}
+var cliGood = cli(["links", "meta", "claims", "docs", "assets", "--src", "src", "--root", good]);
+t.eq("CLI exits 0 on the good repo", cliGood.status, G.RC_CLEAN);
+t.ok("CLI prints the gate lines", /ok {4}meta/.test(cliGood.stdout), cliGood.stdout);
+
+var cliBad = cli(["links", "--root", bad]);
+t.eq("CLI exits 3 on a broken reference", cliBad.status, G.RC_FAIL);
+
+var cliWarn = cli(["links", "--root", bad, "--warn"]);
+t.eq("CLI --warn reports and exits 0", cliWarn.status, G.RC_CLEAN);
+t.ok("CLI --warn still names the failure", /FAIL {2}links/.test(cliWarn.stdout));
+
+var cliJson = cli(["meta", "--root", good, "--json"]);
+t.eq("CLI --json emits parseable JSON", JSON.parse(cliJson.stdout)[0].gate, "meta");
+
+var cliUsage = cli(["not-a-gate-or-dir"]);
+t.eq("CLI exits 4 on a bad argument", cliUsage.status, G.RC_USAGE);
+
+/* ---------- the gate on its own repository ---------- */
+
+var selfLinks = G.links({ root: __dirname });
+t.ok("links passes on this repository's own docs", selfLinks.ok, JSON.stringify(selfLinks.failures));
+t.ok("this repository's README names the licence LICENSE carries", G.meta({ root: __dirname }).failures.every(function (f) { return f.file !== "README.md"; }), JSON.stringify(G.meta({ root: __dirname }).failures));
+t.ok("assets passes on this repository's own manifest", G.assets({ root: __dirname }).ok, JSON.stringify(G.assets({ root: __dirname }).failures));
+
+/* ---------- the module's own shape ---------- */
+
+t.eq("version is 1.0.0", G.version, "1.0.0");
+t.eq("five gates", G.gates, ["links", "meta", "claims", "docs", "assets"]);
+t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Noncommercial-1.0.0") !== -1);
+
+rm(TMP);
+process.exit(t.done());
