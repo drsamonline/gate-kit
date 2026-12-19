@@ -89,15 +89,22 @@ function links(opts) {
     if (ignore.some(function (prefix) { return rel.indexOf(prefix) === 0; })) { skipped++; return; }
     var html = read(root, rel);
     if (html === null) { failures.push({ page: rel, ref: "", reason: "missing page" }); return; }
-    var re = /(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, m;
+    /* Script and style bodies are not markup. `src="slot"` inside a script is an assignment, and
+     * reading it as an attribute made pico's app page look like it linked to a file called slot. */
+    html = html.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, "<script$1></script>")
+               .replace(/<style\b([^>]*)>[\s\S]*?<\/style>/gi, "<style$1></style>");
+    /* An attribute is preceded by whitespace or a tag bracket. `,src="rule"` inside a script is a
+     * JavaScript assignment, and reading it as an attribute made pico's app page look like it
+     * linked to a file called "rule". */
+    var re = /(?:^|[\s"'<>])(src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, m;
     while ((m = re.exec(html))) {
-      var isSrc = /^src/i.test(m[0].slice(0, 4));
-      var ref = (m[1] !== undefined ? m[1] : m[2]).trim();
+      var isSrc = /^src/i.test(m[1]);
+      var ref = (m[2] !== undefined ? m[2] : m[3]).trim();
       if (!ref || RESOURCE_OK.test(ref)) continue;
       /* A template's placeholder is not a link. KILN's templates carry
        * src="' + esc(href) + '", which is JavaScript inside an HTML template — the first version
        * of this check reported it as a file that does not exist. */
-      if (/['"+$]|\{\{|\{%|%[a-z_]+%/i.test(ref)) { skipped++; continue; }
+      if (/['"+$]|\{\{|\{%|%[a-z_.]+%/i.test(ref)) { skipped++; continue; }
       /* A scheme the application registers itself — `resource://icons/x.png` in a browser's own
        * about: pages — is internal, not off-origin. Only http(s) and protocol-relative URLs can
        * reach the network. */
@@ -213,7 +220,8 @@ function claims(opts) {
     else {
       var pyTests = [];
       try {
-        pyTests = fs.readdirSync(path.join(root, "tests")).filter(function (f) { return /^test_.*\.py$/.test(f); });
+        /* `test_x.py` and `x_test.py` are both conventions, and pico uses the second. */
+        pyTests = fs.readdirSync(path.join(root, "tests")).filter(function (f) { return /^(?:test_.*|.*_test)\.py$/.test(f); });
       } catch (e) { pyTests = []; }
       /* One test file: run it. Several: pytest, which prints the count in the same shape. A
        * repository with seventeen suites was being checked by running a file that does not exist,
