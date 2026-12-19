@@ -181,7 +181,20 @@ function claims(opts) {
   if (!stated.length) return result("claims", [{ file: "README.md", reason: "states no \"N passed\" count, so nothing can be checked" }], 0);
   checked++;
 
-  var runner = opts.runner || "node test-node.js";
+  /* The suite a repository runs, discovered rather than assumed. A Python repository with
+   * `tests/test_x.py` was being checked by running `node test-node.js`, which printed nothing and
+   * failed with "printed no N passed line" — a check reporting the language it was written in. */
+  var runner = opts.runner;
+  if (!runner) {
+    if (fs.existsSync(path.join(root, "test-node.js"))) runner = "node test-node.js";
+    else {
+      var pyTests = [];
+      try {
+        pyTests = fs.readdirSync(path.join(root, "tests")).filter(function (f) { return /^test_.*\.py$/.test(f); });
+      } catch (e) { pyTests = []; }
+      runner = pyTests.length === 1 ? "python3 tests/" + pyTests[0] : "node test-node.js";
+    }
+  }
   var run = cp.spawnSync(runner, { cwd: root, shell: true, encoding: "utf8", timeout: opts.timeout || 300000 });
   if (run.error) return result("claims", [{ file: "README.md", reason: "could not run \"" + runner + "\": " + run.error.message }], checked);
   if (run.status !== 0) {

@@ -196,5 +196,18 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
   t.ok("a bracketed version heading is read", r.ok, JSON.stringify(r.failures));
 })();
 
+
+/* a Python repository's suite is discovered, not assumed to be node */
+(function () {
+  var dir = path.join(TMP, "pysuite");
+  fs.mkdirSync(path.join(dir, "tests"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "1.0.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## 1.0.0\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: PolyForm Noncommercial 1.0.0\n\n7 passed, 0 failed\n");
+  fs.writeFileSync(path.join(dir, "tests", "test_x.py"), "print('7 passed, 0 failed')\n");
+  var r = G.claims({ root: dir });
+  t.ok("a python repository's suite is found and run", r.ok, JSON.stringify(r.failures));
+})();
+
 rm(TMP);
 process.exit(t.done());
