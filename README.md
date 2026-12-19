@@ -7,7 +7,7 @@
 <!-- visual:end -->
 
 <p>
-<img alt="tests: 54 passing" src="docs/assets/badge-tests.svg">
+<img alt="tests: 55 passing" src="docs/assets/badge-tests.svg">
 <img alt="licence: PolyForm NC 1.0.0" src="docs/assets/badge-licence.svg">
 <img alt="offline: no network" src="docs/assets/badge-offline.svg">
 <img alt="deps: 0 runtime" src="docs/assets/badge-deps.svg">
@@ -49,7 +49,7 @@ A `--warn` that is never removed is a permanent exemption, not a check.
 
 ## Tests
 
-`node test-node.js` — 54 assertions. Every gate is run against a small repository built on disk, first correct, then with one defect planted, because a gate that never fails is a gate that checks nothing. No install, no browser.
+`node test-node.js` — 55 assertions. Every gate is run against a small repository built on disk, first correct, then with one defect planted, because a gate that never fails is a gate that checks nothing. No install, no browser.
 
 ## Licence
 

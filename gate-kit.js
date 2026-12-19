@@ -88,6 +88,10 @@ function links(opts) {
       var isSrc = /^src/i.test(m[0].slice(0, 4));
       var ref = (m[1] !== undefined ? m[1] : m[2]).trim();
       if (!ref || RESOURCE_OK.test(ref)) continue;
+      /* A template's placeholder is not a link. KILN's templates carry
+       * src="' + esc(href) + '", which is JavaScript inside an HTML template — the first version
+       * of this check reported it as a file that does not exist. */
+      if (/['"+$]|\{\{|\{%/.test(ref)) { skipped++; continue; }
       if (SCHEME.test(ref)) {
         /* A link out to the source repository is fine; a *resource* from another
          * origin is not — the app has to work with no network. */
@@ -123,6 +127,10 @@ function licenceIn(text) {
   if (/GNU GENERAL PUBLIC LICENSE\s+Version 2/i.test(t)) return "GPL-2.0";
   if (/BSD 3-Clause|Redistribution and use in source and binary/i.test(t)) return "BSD-3-Clause";
   if (/ISC License/i.test(t)) return "ISC";
+  /* A repository's own licence is a licence. forge ships a proprietary, dual-licensed
+   * grant, and the gate called it "no licence this gate recognises" — a check that only
+   * knows the licences it was written against. */
+  if (/proprietary/i.test(t)) return "Proprietary";
   return "";
 }
 
@@ -197,7 +205,12 @@ function claims(opts) {
       try {
         pyTests = fs.readdirSync(path.join(root, "tests")).filter(function (f) { return /^test_.*\.py$/.test(f); });
       } catch (e) { pyTests = []; }
-      runner = pyTests.length === 1 ? "python3 tests/" + pyTests[0] : "node test-node.js";
+      /* One test file: run it. Several: pytest, which prints the count in the same shape. A
+       * repository with seventeen suites was being checked by running a file that does not exist,
+       * so the check reported "the suite does not pass" about a suite it never ran. */
+      runner = pyTests.length === 1 ? "python3 tests/" + pyTests[0]
+        : pyTests.length > 1 ? "python3 -m pytest tests -q"
+        : "node test-node.js";
     }
   }
   var run = cp.spawnSync(runner, { cwd: root, shell: true, encoding: "utf8", timeout: opts.timeout || 300000 });

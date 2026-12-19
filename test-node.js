@@ -220,5 +220,18 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
   t.eq("…and the broken local one is still caught", r.failures[0].ref, "missing.css");
 })();
 
+
+/* a repository's own proprietary licence is a licence */
+(function () {
+  var dir = path.join(TMP, "proprietary");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "1.0.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## 1.0.0\n");
+  fs.writeFileSync(path.join(dir, "LICENSE"), "Copyright (c) 2026. All rights reserved.\n\nFORGE PROPRIETARY LICENCE (dual-licensed)\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: Proprietary, dual-licensed.\n");
+  var r = G.meta({ root: dir });
+  t.ok("a proprietary licence is recognised", r.ok, JSON.stringify(r.failures));
+})();
+
 rm(TMP);
 process.exit(t.done());
