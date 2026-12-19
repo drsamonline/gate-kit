@@ -29,3 +29,6 @@ jobs:
         env:
           TZ: Asia/Kolkata
         run: node test-node.js
+
+      - name: The live page still says what the repository says
+        run: node test-live.js

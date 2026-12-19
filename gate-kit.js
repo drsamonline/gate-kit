@@ -248,6 +248,72 @@ function assets(opts) {
 
 /* ---------------- runner and CLI ---------------- */
 
+
+/* ---------------- live ---------------- */
+
+/**
+ * The page still says what the repository says it says.
+ *
+ * Ported from `drsohil-site`'s `scripts/check-live.mjs`, which was written for one
+ * repository and is the same check every repository with a published page needs: a failed
+ * deploy leaves an old bundle online, so the live page can show an old number while the
+ * source is correct. The check reads the page and asserts every figure the caller declares.
+ *
+ * Two rules carried over from the original, because they are the whole value:
+ *   - a figure that cannot be read is a **failure**, never a match (silence hides a broken page);
+ *   - the fetcher is injected, so the check is testable with no network at all.
+ *
+ *   await G.live({ url: "https://example.org/", expect: { "followers": "12,400" }, fetch: globalThis.fetch })
+ *
+ * @param {{url:string, expect:object|string[], fetch:Function, timeout?:number}} opts
+ * @returns {Promise<{gate:string, ok:boolean, failures:Array, checked:number, url:string}>}
+ */
+function live(opts) {
+  opts = opts || {};
+  var url = opts.url;
+  var expect = opts.expect || {};
+  var pairs = Array.isArray(expect)
+    ? expect.map(function (v) { return [String(v), String(v)]; })
+    : Object.keys(expect).map(function (k) { return [k, String(expect[k])]; });
+
+  function done(failures, checked) {
+    return { gate: "live", ok: failures.length === 0, failures: failures, checked: checked || 0, url: url };
+  }
+
+  if (!url) return Promise.resolve(done([{ file: "-", reason: "no url given, so there is nothing live to check" }], 0));
+  if (!pairs.length) return Promise.resolve(done([{ file: "-", reason: "no figures declared, so a green run would mean nothing" }], 0));
+  var doFetch = opts.fetch || (typeof fetch === "function" ? fetch : null);
+  if (!doFetch) return Promise.resolve(done([{ file: "-", reason: "no fetch available in this runtime" }], 0));
+
+  var timer = null;
+  var timeout = opts.timeout || 20000;
+  var timeoutPromise = new Promise(function (_resolve, reject) {
+    timer = setTimeout(function () { reject(new Error("timed out after " + timeout + " ms")); }, timeout);
+  });
+
+  return Promise.race([
+    Promise.resolve().then(function () { return doFetch(url); }).then(function (res) {
+      if (res && typeof res === "object" && "ok" in res && !res.ok) throw new Error("HTTP " + res.status + " for " + url);
+      return res && typeof res.text === "function" ? res.text() : String(res);
+    }),
+    timeoutPromise
+  ]).then(function (body) {
+    clearTimeout(timer);
+    var text = String(body || "");
+    var failures = [], checked = 0;
+    pairs.forEach(function (pair) {
+      checked++;
+      if (text.indexOf(pair[1]) === -1) {
+        failures.push({ file: url, reason: "the page does not show " + pair[0] + " (" + pair[1] + ") — a stale bundle or a failed deploy" });
+      }
+    });
+    return done(failures, checked);
+  }).catch(function (err) {
+    clearTimeout(timer);
+    return done([{ file: url, reason: "could not read the page: " + (err && err.message ? err.message : String(err)) }], 0);
+  });
+}
+
 var GATES = { links: links, meta: meta, claims: claims, docs: docs, assets: assets };
 
 function run(names, opts) {
@@ -301,7 +367,7 @@ function cli(argv) {
 module.exports = {
   version: VERSION,
   gates: Object.keys(GATES),
-  links: links, meta: meta, claims: claims, docs: docs, assets: assets,
+  links: links, meta: meta, claims: claims, docs: docs, assets: assets, live: live,
   run: run, format: format, cli: cli,
   LICENCES: LICENCES.slice(), ASSET_EXT: ASSET_EXT.slice(),
   RC_CLEAN: RC_CLEAN, RC_FAIL: RC_FAIL, RC_USAGE: RC_USAGE

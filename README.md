@@ -1,4 +1,4 @@
-# gate-kit — five self-checks a repository runs on itself
+# gate-kit — six self-checks a repository runs on itself
 
 <!-- visual:start -->
 <p align="center">
@@ -38,6 +38,7 @@ Exit codes: `0` clean (or `--warn`), `3` a claim is wrong, `4` usage error.
 | `G.meta({ root })` | `VERSION` vs the newest `CHANGELOG.md` heading vs `package.json`; the licence `README.md` names vs `LICENSE` |
 | `G.claims({ root, runner })` | the "N passed" a README states is the number the suite printed |
 | `G.docs({ root, src })` | every module-level export carries a JSDoc block |
+| `G.live({ url, expect, fetch })` | the published page still shows every figure the repository declares; a figure that cannot be read is a failure, never a match |
 | `G.assets({ root, allow })` | every binary asset is declared in `ASSETS.json` with a source and an allow-listed licence |
 
 ## Adopting one check at a time
