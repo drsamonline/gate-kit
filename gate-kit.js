@@ -169,9 +169,13 @@ function claims(opts) {
   var readme = read(root, "README.md");
   var failures = [], checked = 0;
   if (!readme) return result("claims", [{ file: "README.md", reason: "no README to state a count" }], 0);
-  var stated = /(\d[\d,]*)\s+pass(?:ed|ing)/i.exec(readme);
-  if (!stated) return result("claims", [{ file: "README.md", reason: "states no \"N passed\" count, so nothing can be checked" }], 0);
-  var want = Number(stated[1].replace(/,/g, ""));
+  /* Every "N passed" the README states, not just the first. A suite whose count depends on an
+   * optional toolchain states two numbers ("28 without typst, 32 with"), and reading only the
+   * first makes the check fail in the environment that has the tool and pass in the one that
+   * does not — which is a check that reports the environment, not the claim. */
+  var stated = [], re = /(\d[\d,]*)\s+pass(?:ed|ing)/gi, m;
+  while ((m = re.exec(readme))) stated.push(Number(m[1].replace(/,/g, "")));
+  if (!stated.length) return result("claims", [{ file: "README.md", reason: "states no \"N passed\" count, so nothing can be checked" }], 0);
   checked++;
 
   var runner = opts.runner || "node test-node.js";
@@ -181,13 +185,15 @@ function claims(opts) {
     failures.push({ file: runner, reason: "exited " + run.status + " — the suite the README describes does not pass" });
   }
   var output = String(run.stdout || "");
-  var printed = null, m;
-  var re = /(\d[\d,]*)\s+passed/gi;
-  while ((m = re.exec(output))) printed = Number(m[1].replace(/,/g, ""));
+  var printed = null, m2;
+  var reOut = /(\d[\d,]*)\s+passed/gi;
+  while ((m2 = reOut.exec(output))) printed = Number(m2[1].replace(/,/g, ""));
   if (printed === null) failures.push({ file: runner, reason: "printed no \"N passed\" line" });
-  else if (printed !== want) failures.push({ file: "README.md", reason: "states " + want + " passed, the suite printed " + printed });
+  else if (stated.indexOf(printed) === -1) {
+    failures.push({ file: "README.md", reason: "states " + stated.join(" or ") + " passed, the suite printed " + printed });
+  }
 
-  return result("claims", failures, checked, { stated: want, printed: printed });
+  return result("claims", failures, checked, { stated: stated, printed: printed });
 }
 
 /* ---------------- docs ---------------- */

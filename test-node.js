@@ -93,7 +93,7 @@ t.eq("meta checked nothing in a bare repo", G.meta({ root: empty }).checked, 0);
 
 var gc = G.claims({ root: good });
 t.ok("claims passes when the README matches the suite", gc.ok, JSON.stringify(gc.failures));
-t.eq("claims read the stated count", gc.stated, 46);
+t.eq("claims read every stated count", gc.stated, [46]);
 t.eq("claims read the printed count", gc.printed, 46);
 
 var bc = G.claims({ root: bad });
