@@ -72,8 +72,14 @@ function links(opts) {
   var pages = opts.pages;
   if (!pages) {
     pages = [];
+    /* Test fixtures are HTML and are not pages. A browser's own test corpus is thousands of
+     * .html files whose "links" are the input to a tokenizer, and walking them turned a check
+     * into a report on somebody's test data. */
+    var SKIP = /^(?:tests?|fixtures?|node_modules|vendor|third_party|meta)\//i;
     ["docs", "."].forEach(function (dir) {
-      walk(root, dir === "." ? "" : dir, function (rel) { return /\.html?$/i.test(rel); }).forEach(function (rel) {
+      walk(root, dir === "." ? "" : dir, function (rel) {
+        return /\.html?$/i.test(rel) && !SKIP.test(rel) && rel.indexOf("/tests/") === -1 && rel.indexOf("/Tests/") === -1;
+      }).forEach(function (rel) {
         if (pages.indexOf(rel) === -1) pages.push(rel);
       });
     });
@@ -91,7 +97,11 @@ function links(opts) {
       /* A template's placeholder is not a link. KILN's templates carry
        * src="' + esc(href) + '", which is JavaScript inside an HTML template — the first version
        * of this check reported it as a file that does not exist. */
-      if (/['"+$]|\{\{|\{%/.test(ref)) { skipped++; continue; }
+      if (/['"+$]|\{\{|\{%|%[a-z_]+%/i.test(ref)) { skipped++; continue; }
+      /* A scheme the application registers itself — `resource://icons/x.png` in a browser's own
+       * about: pages — is internal, not off-origin. Only http(s) and protocol-relative URLs can
+       * reach the network. */
+      if (SCHEME.test(ref) && !/^(?:https?:|\/\/)/i.test(ref)) { skipped++; continue; }
       if (SCHEME.test(ref)) {
         /* A link out to the source repository is fine; a *resource* from another
          * origin is not — the app has to work with no network. */
@@ -279,7 +289,15 @@ function assets(opts) {
     else if (allow.indexOf(entry.licence) === -1) failures.push({ file: entry.path, reason: "licence \"" + entry.licence + "\" is not in the allow list" });
     if (!fs.existsSync(path.join(root, entry.path))) failures.push({ file: entry.path, reason: "declared but not on disk" });
   });
-  var onDisk = walk(root, "", function (rel) { return ASSET_EXT.indexOf(path.extname(rel).toLowerCase()) !== -1; });
+  /* A test corpus is not a shipped asset. The_Browser's WPT import alone holds thousands of
+   * SVGs that are the input to a renderer; demanding a licence and a source for each turned this
+   * gate into a demand for paperwork about somebody else's test data. */
+  var ASSET_SKIP = /^(?:tests?|fixtures?|meta|node_modules|third_party|wpt-import)\//i;
+  var onDisk = walk(root, "", function (rel) {
+    return ASSET_EXT.indexOf(path.extname(rel).toLowerCase()) !== -1 &&
+      !ASSET_SKIP.test(rel) && rel.indexOf("/tests/") === -1 && rel.indexOf("/Tests/") === -1 &&
+      rel.indexOf("/wpt-import/") === -1;
+  });
   onDisk.forEach(function (rel) {
     if (!declared[rel]) failures.push({ file: rel, reason: "is an asset with no ASSETS.json entry" });
   });

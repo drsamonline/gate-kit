@@ -233,5 +233,18 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
   t.ok("a proprietary licence is recognised", r.ok, JSON.stringify(r.failures));
 })();
 
+
+/* test corpora are not pages and not shipped assets */
+(function () {
+  var dir = path.join(TMP, "corpus");
+  fs.mkdirSync(path.join(dir, "Tests", "input"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), "<html></html>");
+  fs.writeFileSync(path.join(dir, "Tests", "input", "case.html"), '<img src="nowhere.png">');
+  fs.writeFileSync(path.join(dir, "Tests", "input", "case.svg"), "<svg/>");
+  fs.writeFileSync(path.join(dir, "ASSETS.json"), JSON.stringify({ assets: [] }));
+  t.eq("a test corpus is not walked as pages", G.links({ root: dir }).failures.length, 0);
+  t.eq("…nor as shipped assets", G.assets({ root: dir }).failures.length, 0);
+})();
+
 rm(TMP);
 process.exit(t.done());
