@@ -209,5 +209,16 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
   t.ok("a python repository's suite is found and run", r.ok, JSON.stringify(r.failures));
 })();
 
+
+/* a root-relative link is a site path, not a file beside the page */
+(function () {
+  var dir = path.join(TMP, "rootrel");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), '<a href="/">hub</a> <a href="missing.css">x</a>');
+  var r = G.links({ root: dir });
+  t.eq("a root-relative link is skipped, not failed", r.failures.length, 1);
+  t.eq("…and the broken local one is still caught", r.failures[0].ref, "missing.css");
+})();
+
 rm(TMP);
 process.exit(t.done());

@@ -94,6 +94,11 @@ function links(opts) {
         if (isSrc) failures.push({ page: rel, ref: ref, reason: "loads a resource off-origin" });
         continue;
       }
+      /* A root-relative link (`/`, `/hub/`) is a path on the *site*, not beside the page, so it
+       * cannot be resolved against the tree without knowing where the site is deployed. It is
+       * skipped and counted rather than failed: on a project page `href="/"` is a deliberate link
+       * to the account's hub, and the first version of this check called it a broken file. */
+      if (ref.charAt(0) === "/" && ref.charAt(1) !== "/") { skipped++; continue; }
       var clean = ref.split("#")[0].split("?")[0];
       if (!clean) continue;
       checked++;
