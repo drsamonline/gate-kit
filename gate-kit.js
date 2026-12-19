@@ -130,7 +130,10 @@ function meta(opts) {
   var changelog = read(root, "CHANGELOG.md");
   if (version && changelog) {
     checked++;
-    var m = /^##+\s+v?(\d+\.\d+\.\d+)/m.exec(changelog);
+    /* `## 1.4.0`, `## v1.4.0` and `## [1.4.0] — 2026-11-22` are all the same claim. art-kit uses
+     * the bracketed form with an em dash, and the first version of this pattern read it as "no
+     * version heading" — a check reporting a format, not a fact. */
+    var m = /^##+\s+\[?v?(\d+\.\d+\.\d+)\]?/m.exec(changelog);
     if (!m) failures.push({ file: "CHANGELOG.md", reason: "no version heading to compare with VERSION " + version });
     else if (m[1] !== version) failures.push({ file: "CHANGELOG.md", reason: "newest heading is " + m[1] + ", VERSION is " + version });
   }

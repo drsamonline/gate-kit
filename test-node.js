@@ -184,5 +184,17 @@ t.eq("version is 1.0.0", G.version, "1.0.0");
 t.eq("five gates", G.gates, ["links", "meta", "claims", "docs", "assets"]);
 t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Noncommercial-1.0.0") !== -1);
 
+
+/* a changelog heading may be bracketed and dated: art-kit uses "## [1.4.0] — 2026-11-22" */
+(function () {
+  var dir = path.join(TMP, "bracketed");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "1.4.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## [1.4.0] — 2026-11-22\n\nnotes\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: PolyForm Noncommercial 1.0.0\n");
+  var r = G.meta({ root: dir });
+  t.ok("a bracketed version heading is read", r.ok, JSON.stringify(r.failures));
+})();
+
 rm(TMP);
 process.exit(t.done());
