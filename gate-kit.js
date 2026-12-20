@@ -29,7 +29,9 @@ var ASSET_EXT = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp
   ".woff", ".woff2", ".ttf", ".otf", ".eot", ".mp3", ".wav", ".ogg", ".m4a",
   ".mp4", ".webm", ".pdf", ".zip"];
 var LICENCES = ["own", "public-domain", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0",
-  "MIT", "Apache-2.0", "OFL-1.1", "PolyForm-Noncommercial-1.0.0", "BSD-3-Clause", "ISC"];
+  "MIT", "Apache-2.0", "OFL-1.1", "PolyForm-Noncommercial-1.0.0", "BSD-3-Clause", "ISC",
+  "PolyForm-Perimeter-1.0.1", "PolyForm-Small-Business-1.0.1", "PolyForm-Internal-Use-1.0.1",
+  "Proprietary"];
 
 /* ---------------- shared ---------------- */
 
@@ -141,6 +143,11 @@ function links(opts) {
 function licenceIn(text) {
   var t = String(text || "");
   if (/PolyForm\s+Noncommercial(?:\s+License)?\s+1\.0\.0/i.test(t)) return "PolyForm Noncommercial 1.0.0";
+  /* The PolyForm family has more than one member, and a gate that knows only the one its author
+   * used calls the others "no licence this gate recognises". */
+  if (/PolyForm\s+Perimeter(?:\s+License)?\s+1\.0\.\d/i.test(t)) return "PolyForm Perimeter 1.0.1";
+  if (/PolyForm\s+Small\s+Business(?:\s+License)?\s+1\.0\.\d/i.test(t)) return "PolyForm Small Business 1.0.1";
+  if (/PolyForm\s+Internal\s+Use(?:\s+Only)?(?:\s+License)?\s+1\.0\.\d/i.test(t)) return "PolyForm Internal Use 1.0.1";
   if (/Apache License/i.test(t)) return "Apache-2.0";
   if (/\bMIT License\b/i.test(t)) return "MIT";
   if (/GNU AFFERO/i.test(t)) return "AGPL-3.0";
@@ -219,6 +226,14 @@ function claims(opts) {
    * `tests/test_x.py` was being checked by running `node test-node.js`, which printed nothing and
    * failed with "printed no N passed line" — a check reporting the language it was written in. */
   var runner = opts.runner;
+  if (!runner) {
+    /* A repository whose suite is a set of standalone scripts knows how to run itself; GATE.json
+     * can say so. All4ONE's tests are one file per tool, and pytest stops on the first sys.exit. */
+    try {
+      var gate = JSON.parse(fs.readFileSync(path.join(root, "GATE.json"), "utf8")) || {};
+      if (gate.runner) runner = gate.runner;
+    } catch (e) { /* no GATE.json is the normal case */ }
+  }
   if (!runner) {
     if (fs.existsSync(path.join(root, "test-node.js"))) runner = "node test-node.js";
     else {

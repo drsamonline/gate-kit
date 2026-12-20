@@ -246,5 +246,20 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
   t.eq("…nor as shipped assets", G.assets({ root: dir }).failures.length, 0);
 })();
 
+
+/* a repository may say how its own suite is run */
+(function () {
+  var dir = path.join(TMP, "ownrunner");
+  fs.mkdirSync(path.join(dir, "tests"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "1.0.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## 1.0.0\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: PolyForm Noncommercial 1.0.0\n\n9 passed, 0 failed\n");
+  fs.writeFileSync(path.join(dir, "tests", "test_a.py"), "print('no')\n");
+  fs.writeFileSync(path.join(dir, "tests", "test_b.py"), "print('no')\n");
+  fs.writeFileSync(path.join(dir, "GATE.json"), JSON.stringify({ runner: "python3 -c \"print('9 passed, 0 failed')\"" }));
+  var r = G.claims({ root: dir });
+  t.ok("GATE.json can name the runner", r.ok, JSON.stringify(r.failures));
+})();
+
 rm(TMP);
 process.exit(t.done());
