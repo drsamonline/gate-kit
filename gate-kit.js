@@ -68,7 +68,11 @@ var RESOURCE_OK = /^(?:data:|blob:|#)/i;
 function links(opts) {
   opts = opts || {};
   var root = path.resolve(opts.root || ".");
-  var ignore = [].concat(opts.ignore || []);
+  /* A repository may declare what is not a page: a saved-pages corpus, a dev-doc set, a vendored
+   * site. Without this the only options were a wrong global skip list or a failing check. */
+  var declared = {};
+  try { declared = JSON.parse(fs.readFileSync(path.join(root, "GATE.json"), "utf8")) || {}; } catch (e) { declared = {}; }
+  var ignore = [].concat(opts.ignore || [], declared.ignore || []);
   var pages = opts.pages;
   if (!pages) {
     pages = [];
@@ -301,7 +305,10 @@ function assets(opts) {
    * SVGs that are the input to a renderer; demanding a licence and a source for each turned this
    * gate into a demand for paperwork about somebody else's test data. */
   var ASSET_SKIP = /^(?:tests?|fixtures?|meta|node_modules|third_party|wpt-import)\//i;
+  var assetIgnore = [];
+  try { assetIgnore = (JSON.parse(fs.readFileSync(path.join(root, "GATE.json"), "utf8")) || {}).ignore || []; } catch (e) { assetIgnore = []; }
   var onDisk = walk(root, "", function (rel) {
+    if (assetIgnore.some(function (prefix) { return rel.indexOf(prefix) === 0; })) return false;
     return ASSET_EXT.indexOf(path.extname(rel).toLowerCase()) !== -1 &&
       !ASSET_SKIP.test(rel) && rel.indexOf("/tests/") === -1 && rel.indexOf("/Tests/") === -1 &&
       rel.indexOf("/wpt-import/") === -1;
