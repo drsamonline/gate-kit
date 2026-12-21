@@ -99,7 +99,14 @@ function links(opts) {
     /* Script and style bodies are not markup. `src="slot"` inside a script is an assignment, and
      * reading it as an attribute made pico's app page look like it linked to a file called slot. */
     html = html.replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, "<script$1></script>")
-               .replace(/<style\b([^>]*)>[\s\S]*?<\/style>/gi, "<style$1></style>");
+               .replace(/<style\b([^>]*)>[\s\S]*?<\/style>/gi, "<style$1></style>")
+               /* A code sample is not a resource the page loads. `iamsingle-sfwa-directory` shows the
+                * anti-pattern it warns about — `&lt;script src="https://cdn.example.com/…"&gt;` inside a
+                * `<pre><code>` block — and the attribute reader took the escaped tag as a live one, so a
+                * page documenting what not to do was reported as doing it. The same shape as the
+                * template placeholder and the script body above: markup that is text. */
+               .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, "<pre></pre>")
+               .replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, "<code></code>");
     /* An attribute is preceded by whitespace or a tag bracket. `,src="rule"` inside a script is a
      * JavaScript assignment, and reading it as an attribute made pico's app page look like it
      * linked to a file called "rule". */

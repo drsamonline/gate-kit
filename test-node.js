@@ -259,6 +259,24 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
 })();
 
 
+/* a code sample is not a resource the page loads */
+(function () {
+  var dir = path.join(TMP, "codesample");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "docs", "index.html"),
+    '<html><body><p>Do not do this:</p>' +
+    '<pre><code>&lt;script src="https://cdn.example.com/lib.min.js"&gt;&lt;/script&gt;</code></pre>' +
+    '<p>Do this instead:</p><pre><code>&lt;iframe src="https://example.com/app.html"&gt;&lt;/iframe&gt;</code></pre>' +
+    '</body></html>');
+  t.eq("an escaped code sample is not a resource the page loads", G.links({ root: dir }).failures.length, 0);
+  fs.writeFileSync(path.join(dir, "docs", "index.html"),
+    '<html><body><script src="https://cdn.example.com/lib.min.js"></script></body></html>');
+  t.ok("…and a real off-origin src on the same page is still caught",
+       G.links({ root: dir }).failures.some(function (f) { return /off-origin/.test(f.reason); }));
+})();
+
+
 /* a bespoke grant can be declared, and the declaration is still checked against the README */
 (function () {
   var dir = path.join(TMP, "bespoke");

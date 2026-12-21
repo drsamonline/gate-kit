@@ -1,4 +1,18 @@
 # Changelog
+## 1.4.0 — 2026-12-21
+
+### Fixed
+- **A code sample is not a resource the page loads.** `iamsingle-sfwa-directory` documents the
+  anti-pattern it warns about — `&lt;script src="https://cdn.example.com/…"&gt;` inside a
+  `<pre><code>` block — and the attribute reader took the escaped tag as a live one, so a page
+  teaching people what not to do was reported as doing it. `<pre>` and `<code>` bodies are stripped
+  before attributes are read, the same way script and style bodies already were: markup that is text
+  is not markup.
+
+### Tests
+- Two new cases: an escaped code sample passes, and a real off-origin `src` on the same page is still
+  caught. 62 assertions → 64.
+
 ## 1.3.0 — 2026-12-21
 
 ### Added
