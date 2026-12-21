@@ -205,11 +205,16 @@ function meta(opts) {
     var named = licenceIn(licenceText);
     if (!named) failures.push({ file: "LICENSE", reason: "no licence this gate recognises" });
     else {
-      var key = named.replace(/-[\d.]+$/, "").replace(/\./g, "\\.");
-      /* "CC-BY-NC-SA" in a licence file and "CC BY-NC-SA 4.0" in prose are the same name. The
-       * first version compared hyphens with hyphens and reported a README that names its licence. */
-      var loose = new RegExp(key.split(/[\s-]+/).join("[\\s-]+"), "i");
-      if (!loose.test(readme)) failures.push({ file: "README.md", reason: "does not name the licence LICENSE carries (" + named + ")" });
+      /* Compare the words, not the punctuation or the noun. "CC-BY-NC-SA" and "CC BY-NC-SA 4.0" are
+       * the same licence; so are "PolyForm Noncommercial 1.0.0" in a licence file and "PolyForm
+       * Noncommercial License 1.0.0" in prose. Both were reported as a README that does not name
+       * its licence, which is a check reading its own formatting. */
+      var norm = function (x) {
+        return String(x).toLowerCase().replace(/\b(?:licen[cs]e|licence)\b/g, " ").replace(/[^a-z0-9.]+/g, " ").trim();
+      };
+      if (norm(readme).indexOf(norm(named)) === -1) {
+        failures.push({ file: "README.md", reason: "does not name the licence LICENSE carries (" + named + ")" });
+      }
     }
   }
 
