@@ -31,7 +31,7 @@ var ASSET_EXT = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp
 var LICENCES = ["own", "public-domain", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0",
   "MIT", "Apache-2.0", "OFL-1.1", "PolyForm-Noncommercial-1.0.0", "BSD-3-Clause", "ISC",
   "PolyForm-Perimeter-1.0.1", "PolyForm-Small-Business-1.0.1", "PolyForm-Internal-Use-1.0.1",
-  "Proprietary"];
+  "Proprietary", "CC-BY-NC-SA-4.0", "CC-BY-NC-4.0"];
 
 /* ---------------- shared ---------------- */
 
@@ -159,6 +159,9 @@ function licenceIn(text) {
    * grant, and the gate called it "no licence this gate recognises" — a check that only
    * knows the licences it was written against. */
   if (/proprietary/i.test(t)) return "Proprietary";
+  /* CC BY-NC-SA is a licence too, and the games repository states it in prose. */
+  if (/Creative Commons[\s\S]{0,80}Attribution-NonCommercial-ShareAlike/i.test(t)) return "CC-BY-NC-SA-4.0";
+  if (/Creative Commons[\s\S]{0,80}Attribution-NonCommercial/i.test(t)) return "CC-BY-NC-4.0";
   return "";
 }
 
@@ -197,7 +200,9 @@ function meta(opts) {
     if (!named) failures.push({ file: "LICENSE", reason: "no licence this gate recognises" });
     else {
       var key = named.replace(/-[\d.]+$/, "").replace(/\./g, "\\.");
-      var loose = new RegExp(key.split(/\s+/).join("\\s+"), "i");
+      /* "CC-BY-NC-SA" in a licence file and "CC BY-NC-SA 4.0" in prose are the same name. The
+       * first version compared hyphens with hyphens and reported a README that names its licence. */
+      var loose = new RegExp(key.split(/[\s-]+/).join("[\\s-]+"), "i");
       if (!loose.test(readme)) failures.push({ file: "README.md", reason: "does not name the licence LICENSE carries (" + named + ")" });
     }
   }
