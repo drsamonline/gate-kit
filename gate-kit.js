@@ -168,6 +168,17 @@ function licenceIn(text) {
   /* CC BY-NC-SA is a licence too, and the games repository states it in prose. */
   if (/Creative Commons[\s\S]{0,80}Attribution-NonCommercial-ShareAlike/i.test(t)) return "CC-BY-NC-SA-4.0";
   if (/Creative Commons[\s\S]{0,80}Attribution-NonCommercial/i.test(t)) return "CC-BY-NC-4.0";
+  /* CC0 is the licence the reference libraries in this fleet carry, and the gate knew every
+   * Creative Commons licence except the one that asks for nothing back. `repertory-reader`'s
+   * LICENSE opens "CC0 1.0 Universal — public domain dedication" and was reported as "no licence
+   * this gate recognises" — a check that only knows the licences it was written against, which is
+   * the same defect as the proprietary and the free-for-personal-use grants above. */
+  /* Returned in the words a README uses, not in SPDX form: the check compares this string
+   * against the README, and a repository writes "Creative Commons Attribution 4.0 International",
+   * never "CC-BY-4.0". Returning the code made the licence recognisable and the README wrong. */
+  if (/\bCC0[\s-]*1\.0\b/i.test(t)) return "CC0 1.0";
+  if (/Creative Commons[\s\S]{0,80}Attribution-ShareAlike/i.test(t)) return "Creative Commons Attribution-ShareAlike";
+  if (/Creative Commons[\s\S]{0,80}Attribution/i.test(t)) return "Creative Commons Attribution 4.0";
   return "";
 }
 

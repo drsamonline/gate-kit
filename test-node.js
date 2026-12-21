@@ -234,6 +234,31 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
 })();
 
 
+/* CC0 is a licence, and the gate knew every Creative Commons licence except it */
+(function () {
+  var dir = path.join(TMP, "cc0");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "2.1.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## 2.1.0\n");
+  fs.writeFileSync(path.join(dir, "LICENSE"), "CC0 1.0 Universal - public domain dedication\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nThe reader is CC0 1.0.\n");
+  var r = G.meta({ root: dir });
+  t.ok("a CC0 licence is recognised", r.ok, JSON.stringify(r.failures));
+})();
+
+/* a CC BY licence is not swallowed by the CC BY-NC branch */
+(function () {
+  var dir = path.join(TMP, "ccby");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "1.0.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## 1.0.0\n");
+  fs.writeFileSync(path.join(dir, "LICENSE"), "Creative Commons Attribution 4.0 International\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: Creative Commons Attribution 4.0 International.\n");
+  var r = G.meta({ root: dir });
+  t.ok("a CC BY licence is recognised", r.ok, JSON.stringify(r.failures));
+})();
+
+
 /* test corpora are not pages and not shipped assets */
 (function () {
   var dir = path.join(TMP, "corpus");

@@ -1,4 +1,20 @@
 # Changelog
+## 1.2.0 — 2026-12-21
+
+### Fixed
+- **`meta` knew every Creative Commons licence except the two that ask for least.** `licenceIn`
+  recognised CC BY-NC-SA and CC BY-NC and returned "" for `CC0 1.0 Universal`, which is the licence
+  the reference libraries in this fleet carry: `repertory-reader`'s LICENSE was reported as "no
+  licence this gate recognises". This is the same defect as the proprietary and the
+  free-for-personal-use grants it already knew — a check that only knows the licences it was written
+  against. CC0, CC BY-SA and CC BY are recognised now, in the words a README uses rather than in
+  SPDX form, because the check compares the licence name against the README and a repository writes
+  "Creative Commons Attribution 4.0 International", never "CC-BY-4.0".
+
+### Tests
+- Two new cases: a CC0 licence is recognised, and a CC BY licence is not swallowed by the CC BY-NC
+  branch. 58 assertions → 60.
+
 
 ## 1.1.0 — 2026-12-19
 
