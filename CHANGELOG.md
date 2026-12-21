@@ -1,4 +1,18 @@
 # Changelog
+## 1.3.0 — 2026-12-21
+
+### Added
+- **A repository may declare a bespoke licence in `GATE.json`.** Three repositories in the fleet carry
+  grants no pattern list will hold — "Free to Use" (copyright retained, resale not) and "Personal Use
+  Only" — and `meta` reported each as "no licence this gate recognises", which is true and useless.
+  Guessing at such grants in prose would make the gate accept almost anything, so the repository
+  declares the name and **the gate still checks the declaration against the README**: the agreement
+  is what is checked, not the wording of a grant nobody has seen before.
+
+### Tests
+- Two new cases: a declared licence passes when the README names it, and fails when the README names
+  another. 60 assertions → 62.
+
 ## 1.2.0 — 2026-12-21
 
 ### Fixed

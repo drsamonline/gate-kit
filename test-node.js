@@ -259,6 +259,23 @@ t.ok("the licence allow list carries PolyForm", G.LICENCES.indexOf("PolyForm-Non
 })();
 
 
+/* a bespoke grant can be declared, and the declaration is still checked against the README */
+(function () {
+  var dir = path.join(TMP, "bespoke");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "VERSION"), "1.0.0\n");
+  fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "## 1.0.0\n");
+  fs.writeFileSync(path.join(dir, "LICENSE"), "Free to Use\n\nCopyright is retained by the author.\n");
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: Free to Use.\n");
+  fs.writeFileSync(path.join(dir, "GATE.json"), JSON.stringify({ licence: "Free to Use" }));
+  t.ok("a declared bespoke licence passes when the README names it", G.meta({ root: dir }).ok,
+       JSON.stringify(G.meta({ root: dir }).failures));
+  fs.writeFileSync(path.join(dir, "README.md"), "# x\n\nLicence: MIT.\n");
+  t.ok("a declared bespoke licence still fails when the README names another",
+       G.meta({ root: dir }).failures.some(function (f) { return /does not name the licence/.test(f.reason); }));
+})();
+
+
 /* test corpora are not pages and not shipped assets */
 (function () {
   var dir = path.join(TMP, "corpus");

@@ -214,6 +214,17 @@ function meta(opts) {
   if (licenceText && readme) {
     checked++;
     var named = licenceIn(licenceText);
+    if (!named) {
+      /* A bespoke grant is a licence, and no pattern list will ever hold every one: this fleet has
+       * "Free to Use" (copyright retained, resale not) and "Personal Use Only". Guessing at those in
+       * prose would make the gate accept almost anything. So a repository may *declare* its licence
+       * in GATE.json, and the gate still checks the declaration against the README — the agreement is
+       * checked, not the wording of a grant nobody has seen before. */
+      try {
+        var gateFile = JSON.parse(fs.readFileSync(path.join(root, "GATE.json"), "utf8")) || {};
+        if (gateFile.licence) named = String(gateFile.licence);
+      } catch (e) { /* no GATE.json is the normal case */ }
+    }
     if (!named) failures.push({ file: "LICENSE", reason: "no licence this gate recognises" });
     else {
       /* Compare the words, not the punctuation or the noun. "CC-BY-NC-SA" and "CC BY-NC-SA 4.0" are
