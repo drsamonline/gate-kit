@@ -31,7 +31,8 @@ var ASSET_EXT = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp
 var LICENCES = ["own", "public-domain", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0",
   "MIT", "Apache-2.0", "OFL-1.1", "PolyForm-Noncommercial-1.0.0", "BSD-3-Clause", "ISC",
   "PolyForm-Perimeter-1.0.1", "PolyForm-Small-Business-1.0.1", "PolyForm-Internal-Use-1.0.1",
-  "Proprietary", "CC-BY-NC-SA-4.0", "CC-BY-NC-4.0"];
+  "Proprietary", "CC-BY-NC-SA-4.0", "CC-BY-NC-4.0",
+  "Free for Personal and Single-Business Use", "All rights reserved"];
 
 /* ---------------- shared ---------------- */
 
@@ -159,6 +160,11 @@ function licenceIn(text) {
    * grant, and the gate called it "no licence this gate recognises" — a check that only
    * knows the licences it was written against. */
   if (/proprietary/i.test(t)) return "Proprietary";
+  if (/all rights reserved/i.test(t)) return "All rights reserved";
+  /* A grant written in the repository's own words, naming who may use it and for what, is a
+   * licence. smartbill-app's says "Free for Personal and Single-Business Use" and the gate called
+   * it "no licence this gate recognises" — a check that only knows named licences. */
+  if (/free for personal and single-business use/i.test(t)) return "Free for Personal and Single-Business Use";
   /* CC BY-NC-SA is a licence too, and the games repository states it in prose. */
   if (/Creative Commons[\s\S]{0,80}Attribution-NonCommercial-ShareAlike/i.test(t)) return "CC-BY-NC-SA-4.0";
   if (/Creative Commons[\s\S]{0,80}Attribution-NonCommercial/i.test(t)) return "CC-BY-NC-4.0";
