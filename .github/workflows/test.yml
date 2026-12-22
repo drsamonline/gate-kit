@@ -32,3 +32,12 @@ jobs:
 
       - name: The live page still says what the repository says
         run: node test-live.js
+
+      # The five checks this repository asks every other repository to run, run on itself, on every
+      # push. Adopting a check fleet-wide means it runs where the code changes — not where somebody
+      # remembers to run it. Pinned to the canonical commit, like every other cross-repository use.
+      - name: gate-kit's five checks, on this repository
+        run: |
+          git clone --quiet https://github.com/drsamonline/gate-kit /tmp/gate-kit
+          git -C /tmp/gate-kit checkout --quiet 67be0cae27e2a9bfcc18ffc3583103eb1673131e
+          node /tmp/gate-kit/gate-kit.js links meta claims docs assets
