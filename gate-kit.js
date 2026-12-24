@@ -252,6 +252,28 @@ function meta(opts) {
 
 /* ---------------- claims ---------------- */
 
+/* A suite that could not run because something it needs is not installed says so in its own
+ * output, and that message is not a claim about the repository. It used to be reported as one:
+ * `python3 -m pytest tests -q` dying with `No module named pytest` produced "exited 1 — the
+ * suite the README describes does not pass" and "printed no \"N passed\" line", and both were
+ * false — the suite never ran. A gate that reports the environment as the code is a gate whose
+ * red means nothing. The pattern is the message naming the missing thing; it is only read when
+ * the runner already failed, so a suite that passes is never second-guessed. */
+var MISSING_DEP = [
+  /No module named ['"]?([A-Za-z0-9_.\-]+)['"]?/,
+  /Cannot find module ['"]([^'"]+)['"]/,
+  /\b([A-Za-z0-9_.\-]+) is not installed\b/i,
+  /(?:^|[\s:])([A-Za-z0-9_.\-\/]+): (?:command )?not found\b/
+];
+
+function missingDependency(text) {
+  for (var i = 0; i < MISSING_DEP.length; i++) {
+    var m = MISSING_DEP[i].exec(text);
+    if (m) return m[0].trim();
+  }
+  return null;
+}
+
 function claims(opts) {
   opts = opts || {};
   var root = path.resolve(opts.root || ".");
@@ -297,10 +319,18 @@ function claims(opts) {
   }
   var run = cp.spawnSync(runner, { cwd: root, shell: true, encoding: "utf8", timeout: opts.timeout || 300000 });
   if (run.error) return result("claims", [{ file: "README.md", reason: "could not run \"" + runner + "\": " + run.error.message }], checked);
+  var output = String(run.stdout || "");
+  var stderr = String(run.stderr || "");
+  var missing = run.status !== 0 ? missingDependency(output + "\n" + stderr) : null;
+  if (missing) {
+    return result("claims", [{
+      file: runner,
+      reason: "the runner is not installed in this environment (" + missing + "), so the README's count (" + stated.join(" or ") + ") could not be checked — this is the environment, not the repository"
+    }], checked, { stated: stated, printed: null, missing: missing });
+  }
   if (run.status !== 0) {
     failures.push({ file: runner, reason: "exited " + run.status + " — the suite the README describes does not pass" });
   }
-  var output = String(run.stdout || "");
   var printed = null, m2;
   var reOut = /(\d[\d,]*)\s+passed/gi;
   while ((m2 = reOut.exec(output))) printed = Number(m2[1].replace(/,/g, ""));

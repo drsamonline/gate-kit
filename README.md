@@ -7,7 +7,7 @@
 <!-- visual:end -->
 
 <p>
-<img alt="tests: 64 passing" src="docs/assets/badge-tests.svg">
+<img alt="tests: 76 passing" src="docs/assets/badge-tests.svg">
 <img alt="licence: PolyForm NC 1.0.0" src="docs/assets/badge-licence.svg">
 <img alt="offline: no network" src="docs/assets/badge-offline.svg">
 <img alt="deps: 0 runtime" src="docs/assets/badge-deps.svg">
@@ -36,7 +36,7 @@ Exit codes: `0` clean (or `--warn`), `3` a claim is wrong, `4` usage error.
 |---|---|
 | `G.links({ root, pages, ignore })` | every local `href`/`src` resolves; no `src` loads off-origin |
 | `G.meta({ root })` | `VERSION` vs the newest `CHANGELOG.md` heading vs `package.json`; the licence `README.md` names vs `LICENSE` |
-| `G.claims({ root, runner })` | the "N passed" a README states is the number the suite printed |
+| `G.claims({ root, runner })` | the "N passed" a README states is the number the suite printed; when the runner itself is not installed the result says so — the environment, not the repository — and does not compare the count |
 | `G.docs({ root, src })` | every module-level export carries a JSDoc block |
 | `G.live({ url, expect, fetch })` | the published page still shows every figure the repository declares; a figure that cannot be read is a failure, never a match |
 | `G.assets({ root, allow })` | every binary asset is declared in `ASSETS.json` with a source and an allow-listed licence |
@@ -49,7 +49,7 @@ A `--warn` that is never removed is a permanent exemption, not a check.
 
 ## Tests
 
-`node test-node.js` — 64 assertions. Every gate is run against a small repository built on disk, first correct, then with one defect planted, because a gate that never fails is a gate that checks nothing. No install, no browser.
+`node test-node.js` — 76 assertions. Every gate is run against a small repository built on disk, first correct, then with one defect planted, because a gate that never fails is a gate that checks nothing. No install, no browser.
 
 ## Licence
 
