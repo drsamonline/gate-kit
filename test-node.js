@@ -113,6 +113,51 @@ var noclaim = path.join(TMP, "noclaim");
 put(noclaim, "README.md", "# noclaim\n\nNo number here.\n");
 t.ok("claims fails a README that states no count", !G.claims({ root: noclaim }).ok);
 
+/* A runner that is not installed is the environment, not the repository. Before this rule the
+ * two failures said the suite did not pass and printed no count — both false: it never ran.
+ * The fixtures below are the three real shapes, measured: pytest missing its own module, a node
+ * suite whose jsdom is absent, and a runner name that does not exist. */
+var nopytest = path.join(TMP, "nopytest");
+put(nopytest, "README.md", "# nopytest\n\n46 passed.\n");
+put(nopytest, "tests/test_a.py", "print('ok')\n");
+put(nopytest, "tests/test_b.py", "print('ok')\n");
+put(nopytest, "GATE.json", JSON.stringify({ runner: "python3 -c \"import sys; sys.stderr.write('No module named pytest\\n'); sys.exit(1)\"" }));
+var np = G.claims({ root: nopytest });
+t.ok("claims does not blame the suite when its runner is not installed", np.failures.every(function (f) { return !/does not pass|printed no/.test(f.reason); }), JSON.stringify(np.failures));
+t.ok("claims names the missing module", /No module named pytest/.test(np.failures[0].reason), JSON.stringify(np.failures));
+t.ok("claims says it is the environment, not the repository", /environment, not the repository/.test(np.failures[0].reason), JSON.stringify(np.failures));
+t.eq("claims records the missing dependency", np.missing, "No module named pytest");
+t.ok("claims still fails — an unchecked count is not a pass", !np.ok);
+
+var nojsdom = path.join(TMP, "nojsdom");
+put(nojsdom, "README.md", "# nojsdom\n\n46 passed.\n");
+put(nojsdom, "test-node.js", 'console.log("42 passed, 4 failed"); console.log("FAIL  failedSave passes a page (jsdom is not installed (pass opts.JSDOM))"); process.exit(1);\n');
+var nj = G.claims({ root: nojsdom });
+t.ok("claims does not compare the count when the suite could not run", nj.failures.every(function (f) { return !/states 46 passed/.test(f.reason); }), JSON.stringify(nj.failures));
+t.ok("claims names jsdom", /jsdom is not installed/.test(nj.failures[0].reason), JSON.stringify(nj.failures));
+
+var norunner = path.join(TMP, "norunner");
+put(norunner, "README.md", "# norunner\n\n46 passed.\n");
+put(norunner, "GATE.json", JSON.stringify({ runner: "definitely-not-a-real-runner --version" }));
+var nr = G.claims({ root: norunner });
+t.ok("claims names a runner that is not on the PATH", /not found/.test(nr.failures[0].reason), JSON.stringify(nr.failures));
+t.ok("claims does not say the suite failed when the runner never started", nr.failures.every(function (f) { return !/does not pass/.test(f.reason); }), JSON.stringify(nr.failures));
+
+/* A suite that passes while saying the same words is still a pass: the message is only read
+ * when the runner already failed. */
+var noted = path.join(TMP, "noted");
+put(noted, "README.md", "# noted\n\n46 passed.\n");
+put(noted, "test-node.js", 'console.log("note: jsdom is not installed, so the DOM cases are skipped"); console.log("46 passed, 0 failed");\n');
+t.ok("a passing suite is not second-guessed by its own note", G.claims({ root: noted }).ok, JSON.stringify(G.claims({ root: noted }).failures));
+
+/* And the rule must not excuse a suite that really does fail. */
+var realfail = path.join(TMP, "realfail");
+put(realfail, "README.md", "# realfail\n\n46 passed.\n");
+put(realfail, "test-node.js", 'console.log("1 passed, 1 failed"); console.log("FAIL  the answer is 42 (expected 41)"); process.exit(1);\n');
+var rf = G.claims({ root: realfail });
+t.ok("a suite that really fails is still reported as failing", rf.failures.some(function (f) { return /the suite the README describes does not pass/.test(f.reason); }), JSON.stringify(rf.failures));
+t.eq("a real failure records no missing dependency", rf.missing, undefined);
+
 /* ---------- docs ---------- */
 
 var gd = G.docs({ root: good, src: "src" });

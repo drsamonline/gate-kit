@@ -1,4 +1,30 @@
 # Changelog
+## 1.5.0 — 2026-12-24
+
+### Fixed
+- **A runner that is not installed is no longer reported as a claim about the repository.**
+  `claims` runs the suite a README describes, and when the runner could not start it said the
+  two things it says about a failing suite — "exited 1 — the suite the README describes does not
+  pass" and "printed no \"N passed\" line" — and both were false: the suite never ran. Measured
+  three times in one week: `python3 -m pytest tests -q` dying with `No module named pytest`
+  (GENTOOL's gate-kit job, while four `test-pure` jobs on the same commit were green),
+  `node test-node.js` printing `jsdom is not installed` on a kit whose own workflow installs it
+  (test-kit, app-builder's `All kit tests`, 42 passed / 4 failed), and a runner name that is not
+  on the PATH. The runner's own output is now read when it exits non-zero, and a message naming
+  the missing thing — `No module named X`, `Cannot find module 'X'`, `X is not installed`,
+  `X: command not found` — is reported as `the runner is not installed in this environment (…),
+  so the README's count (…) could not be checked — this is the environment, not the repository`,
+  with the count not compared at all. It is still a failure: an unchecked count is not a pass.
+  A suite that passes is never second-guessed by its own note, and a suite that really fails
+  still says so.
+
+### Tests
+- 12 new assertions, 64 → 76: a missing python module, a node suite whose jsdom is absent, a
+  runner that is not on the PATH, a passing suite that merely mentions the words, and a suite
+  that really fails and must still be reported as failing. Three mutations each red on its own
+  case: the rule disabled, the rule read on a runner that exited 0, and the `is not installed`
+  wording dropped.
+
 ## 1.4.0 — 2026-12-21
 
 ### Fixed
